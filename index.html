@@ -1242,6 +1242,7 @@
   #homeTiles .tile-icon { width: 58px; height: 58px; border-radius: 18px; }
   #homeTiles .tile-chevron { display: none; }
   #homeTiles .tile-title { font-size: 1.05rem; line-height: 1.25; }
+  #homeTiles .home-tile:only-child { grid-column: 1 / -1; min-height: 0; }
 
   /* Auswahl Haupt-/Hilfsleitung: breite Zeilen mit Beschreibung */
   #chooseTiles .home-tile { padding: 22px 20px; }
@@ -1480,7 +1481,7 @@
     <div class="card">
       <div class="content">
         <h2 class="section-title">Kurseinteilung</h2>
-        <p class="choose-text">Wie möchtest du dich eintragen?</p>
+        <p class="choose-text"><strong class="js-serie"></strong><span class="js-serie-sep hidden"> · </span>Wie möchtest du dich eintragen?</p>
         <div class="home-grid" id="chooseTiles"></div>
       </div>
     </div>
@@ -2144,6 +2145,8 @@
 
   // ==== START UND NICHT-VERFÜGBARE TAGE ====
   let START_DATUM = '';   // aus dem Tab "Einstellungen"
+  let KURSSERIE = '';     // z. B. "Kursserie Januar 2027"
+  let KURSEINTEILUNG_AN = true;   // false = Kurseinteilung ausgeblendet
   function startText() { return state.startOk === 'ja' ? 'Ja, zum vorgesehenen Start' : `Nein, ich starte: ${state.startWeek}`; }
   function blockText() { return state.blockYn === 'ja' ? state.blockDays : 'Keine'; }
 
@@ -2977,6 +2980,10 @@
   }
 
   function applyConfig(c) {
+    KURSSERIE = String(c.kursserie || '').trim();
+    KURSEINTEILUNG_AN = c.kurseinteilung !== false;
+    document.querySelectorAll('.js-serie').forEach(el => { el.textContent = KURSSERIE; });
+    document.querySelectorAll('.js-serie-sep').forEach(el => el.classList.toggle('hidden', !KURSSERIE));
     START_DATUM = String(c.kursstart || '').trim();
     document.querySelectorAll('.js-start').forEach(el => { el.textContent = START_DATUM; });
     document.querySelectorAll('.js-start-box').forEach(el => el.classList.toggle('hidden', !START_DATUM));
@@ -3027,6 +3034,9 @@
         configPromise = null;
         renderCourses();
         renderHlCourses();
+        renderHome();
+        renderMenu(currentView);
+        if (!kurseinteilungSichtbar() && KURSEINTEILUNG_IDS.includes(currentView)) location.hash = '#start';
       }
     })();
     return configPromise;
@@ -3078,8 +3088,21 @@
       </a>`;
   }
 
+  // Kurseinteilung erst zeigen, wenn die Einstellungen geladen sind (und sie nicht ausgeblendet ist)
+  const KURSEINTEILUNG_IDS = ['kurseinteilung', 'hauptleitung', 'hilfsleitung'];
+  let currentView = '';
+  function kurseinteilungSichtbar() {
+    return configState === 'error' || (configState === 'ok' && KURSEINTEILUNG_AN);
+  }
+
+  function visibleSections() {
+    return SECTIONS.filter(sec => sec.id !== 'kurseinteilung' || kurseinteilungSichtbar());
+  }
+
   function renderHome() {
-    document.getElementById('homeTiles').innerHTML = SECTIONS.map(tileHtml).join('');
+    document.getElementById('homeTiles').innerHTML = visibleSections().map(sec =>
+      sec.id === 'kurseinteilung' && KURSSERIE ? tileHtml({ ...sec, sub: escapeHtml(KURSSERIE) }) : tileHtml(sec)
+    ).join('');
   }
 
   function renderChoose() {
@@ -3092,7 +3115,7 @@
         ${sec.icon}<span>${sec.title}</span>${sec.id === current ? ICON_CHECK : ''}
       </a>`;
     let html = item({ id: 'start', title: 'Startseite', icon: ICON_HOME }, false) + '<div class="menu-sep"></div>';
-    SECTIONS.forEach(sec => {
+    visibleSections().forEach(sec => {
       html += item(sec, false);
       (sec.children || []).forEach(child => { html += item(child, true); });
     });
@@ -3110,6 +3133,7 @@
   }
 
   function showView(id) {
+    currentView = id;
     VIEW_IDS.forEach(v => document.getElementById('view-' + v).classList.toggle('hidden', v !== id));
     menuBtn.classList.toggle('hidden', id === 'start' || id === 'gate');
     renderMenu(id);
@@ -3183,7 +3207,8 @@
 
   function route() {
     const id = location.hash.replace('#', '');
-    const target = VIEW_IDS.includes(id) && id !== 'gate' ? id : 'start';
+    let target = VIEW_IDS.includes(id) && id !== 'gate' ? id : 'start';
+    if (configState === 'ok' && !KURSEINTEILUNG_AN && KURSEINTEILUNG_IDS.includes(target)) target = 'start';
     if (!unlocked) { showView('gate'); return; }
     showView(target);
   }
